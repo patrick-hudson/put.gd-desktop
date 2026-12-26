@@ -8,7 +8,6 @@ from pathlib import Path
 import re
 import shlex
 import subprocess
-import sys
 import time
 import tempfile
 import xml.etree.ElementTree as ET
@@ -84,33 +83,10 @@ def validate_package(package, target, commit):
         raise ValueError('package must match the guest target and expected clean nightly commit')
 
 
-
-def validate_guest_platform(platform, target):
-    compatible = ((platform.get('id') == 'ubuntu' and platform.get('versionId') == target.removeprefix('ubuntu'))
-                  or (target == 'ubuntu24.04' and platform.get('id') == 'linuxmint'
-                      and platform.get('ubuntuCodename') == 'noble'))
-    if not compatible:
-        raise ValueError('guest distribution does not match the requested native package target')
-
-
-def run_name(value):
-    if not re.fullmatch('[a-z][a-z0-9]{1,10}', value):
-        raise argparse.ArgumentTypeError('short alphanumeric run name required')
-    return value
-
-
 def jobs(value):
     number = int(value)
     if not 1 <= number <= 8:
         raise argparse.ArgumentTypeError('jobs must be between 1 and 8')
-    return number
-
-
-
-def tcp_port(value):
-    number = int(value)
-    if not 1 <= number <= 65535:
-        raise argparse.ArgumentTypeError('TCP port must be between 1 and 65535')
     return number
 
 
@@ -158,17 +134,6 @@ def ci_packages(checkout):
     if not packages or any(not re.fullmatch('[a-z0-9+.-]+', p) for p in packages):
         raise ValueError('unsupported CI package expression')
     return packages
-
-
-def probe_script(install=False):
-    script = '#!/bin/sh\nset -eu\nexport PATH=/usr/bin:/bin:$PATH\n'
-    if install:
-        script += 'sudo -n apt-get update\nsudo -n apt-get install -y --no-install-recommends ' + shlex.join(PROBE_PACKAGES) + '\n'
-    script += "python3 -c 'import pyatspi, dbus; from PyQt6.QtGui import QGuiApplication'\n"
-    for tool in PROBE_TOOLS:
-        script += 'command -v ' + tool + '\n'
-    script += "dpkg-query -W -f='${binary:Package}=${Version}\\n' " + shlex.join(PROBE_PACKAGES) + '\n'
-    return script
 
 
 def host_script(checkout, commit, count, prepare):
@@ -454,291 +419,6 @@ def publish(worker, name, manifest, output):
     return publication_receipt(worker, name, manifest, output, request)
 
 
-def cinnamon_policy_script(install):
-    """Disable only Mint Update's XDG autostart in a disposable guest user profile."""
-    setup = r'''
-source = Path('/etc/xdg/autostart/mintupdate.desktop')
-if not source.is_file():
-    raise RuntimeError('expected Mint Update autostart entry is missing')
-override.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-override.write_text('[Desktop Entry]\nType=Application\nName=Update Manager\nHidden=true\nX-GNOME-Autostart-enabled=false\n')
-override.chmod(0o600)
-for pid, start in running:
-    if (Path('/proc') / str(pid) / 'stat').read_text().split()[21] != start:
-        raise RuntimeError('Mint Update PID identity changed')
-    os.kill(pid, signal.SIGTERM)
-deadline = time.monotonic() + 10
-while updates():
-    if time.monotonic() >= deadline:
-        raise RuntimeError('owned overlay Mint Update did not stop')
-    time.sleep(.2)
-''' if install else ''
-    return "python3 - <<'POLICY'\n" + r'''import os,json,signal,time
-from pathlib import Path
-override = Path.home() / '.config/autostart/mintupdate.desktop'
-def updates():
-    found=[]
-    for p in Path('/proc').iterdir():
-        if not p.name.isdecimal(): continue
-        try:
-            if p.stat().st_uid != os.geteuid() or (p/'comm').read_text().strip() != 'mintUpdate': continue
-            args=(p/'cmdline').read_bytes().split(b'\0')
-            if not any(Path(os.fsdecode(arg)).name.lower() in ('mintupdate', 'mintupdate.py') for arg in args if arg):
-                raise RuntimeError('unexpected Mint Update command identity')
-            found.append((int(p.name), (p/'stat').read_text().split()[21]))
-        except FileNotFoundError: continue
-    return found
-running=updates()
-''' + setup + r'''
-text=override.read_text()
-assert 'Hidden=true' in text and 'X-GNOME-Autostart-enabled=false' in text
-assert not updates(), 'Mint Update must be absent in a fresh verification overlay'
-print(json.dumps(dict(autostartOverride=str(override),hidden=True,enabled=False,priorRunningPids=[pid for pid,start in running],remainingPids=[])))
-POLICY
-'''
-
-
-def guest(args):
-    """Operate only fresh lab overlays; the caller supplies an authenticated pin."""
-    target = 'ubuntu26.04' if args.profile == 'gnome-wayland' else 'ubuntu24.04'
-    if args.package_target is not None and args.package_target != target:
-        raise ValueError('DEB target does not match the guest profile')
-    if args.install:
-        if args.name is None or args.destination is None:
-            raise ValueError('--install requires a new snapshot name and destination image')
-        prefix = 'putgd-lab-ubuntu-gnome-' if args.profile == 'gnome-wayland' else 'putgd-lab-cinnamon-'
-        if not args.name.startswith(prefix):
-            raise ValueError('snapshot name does not match the guest profile')
-        canonical_image(args.destination)
-        package_metadata(args.name, target)
-    checkout = args.checkout.resolve()
-    controller = (args.controller_checkout or checkout).resolve()
-    controller_commit = run(['git', 'rev-parse', 'HEAD'], cwd=controller).strip()
-    if args.controller_commit is not None and controller_commit != args.controller_commit:
-        raise ValueError('lab controller does not match its requested commit')
-    sys.path.insert(0, str(controller / 'tools/lab'))
-    import lab
-    if run(['git', 'rev-parse', 'HEAD'], cwd=checkout).strip() != args.commit:
-        raise ValueError('checkout does not match requested commit')
-    if digest(args.source) != args.source_sha256:
-        raise ValueError('source golden hash mismatch')
-    evidence = args.evidence.absolute()
-    evidence.mkdir(mode=0o700, parents=True, exist_ok=False)
-    exclusive_json(evidence / 'controller.json', {'path': str(controller), 'commit': controller_commit,
-                                                'applicationCommit': args.commit})
-    run_dir = controller / 'work/lab-runs' / args.run_name
-    socket_check = run(['python3', checkout / 'tools/diagnostics/check_socket_paths.py', '--socket',
-                        run_dir / 'qmp.sock', run_dir / 'vnc.sock'])
-    (evidence / 'socket-preflight.json').write_text(socket_check)
-    # Boat ascii-lazyfs exposes positive statvfs inode counts; the builder-only
-    # preflight deliberately does not classify this filesystem. Record raw values.
-    capacity = os.statvfs(checkout)
-    exclusive_json(evidence / 'capacity.json', {
-        'placement': 'boat', 'filesystem': run(['stat', '-f', '-c', '%T:%t', checkout]).strip(),
-        'availableBytes': capacity.f_bavail * capacity.f_frsize,
-        'availableInodes': capacity.f_favail, 'requiredReserveBytes': 10 * 1024**3})
-    image_estimate = args.source.stat().st_size // (2 if args.compress_golden else 1)
-    expected_growth = image_estimate + 2 * 1024**3 if args.install else 0
-    if capacity.f_bavail * capacity.f_frsize < 10 * 1024**3 + expected_growth or capacity.f_favail <= 1024:
-        raise ValueError('Boat host capacity below reserve')
-    if not os.access('/dev/kvm', os.R_OK | os.W_OK):
-        raise ValueError('KVM must be accessible before guest provisioning')
-    package = deb_identity(args.deb) if args.deb else None
-    if package:
-        validate_package(package, target, args.package_commit or args.commit)
-    launched = False
-    try:
-        result = run(['python3', controller / 'tools/lab/lab.py', 'launch', '--profile', args.profile,
-                      '--golden', args.source, '--run', run_dir, '--bootstrap-key', args.bootstrap_key,
-                      '--known-hosts', args.known_hosts, '--acceleration', 'kvm', '--timeout', '240'], timeout=300)
-        launched = True
-        (evidence / 'launch.json').write_text(result)
-        if args.profile == 'cinnamon-x11':
-            exclusive_json(evidence / 'session-policy.json', json.loads(lab.ssh(run_dir, cinnamon_policy_script(args.install))))
-        capacity_script = "python3 - <<'CAPACITY'\nimport os,json\nr={}\nfor p in (os.path.expanduser('~'), '/tmp'):\n s=os.statvfs(p); r[p]=dict(availableBytes=s.f_bavail*s.f_frsize,availableInodes=s.f_favail); assert s.f_bavail*s.f_frsize >= 2*1024**3 and s.f_favail > 1024\nprint(json.dumps(r))\nCAPACITY\n"
-        (evidence / 'guest-capacity.json').write_text(lab.ssh(run_dir, capacity_script))
-        with lab.QMP(run_dir / 'qmp.sock') as qmp:
-            qmp.execute('screendump', {'filename': str(evidence / 'desktop.ppm')})
-        checked = lab.command(lab.ssh_args(run_dir) + ['sh', '-s'],
-                              input=probe_script(args.install), timeout=900, check=False)
-        (evidence / 'probes.log').write_text(checked.stdout + checked.stderr)
-        if checked.returncode:
-            raise ValueError('probe installation/check failed; evidence preserved')
-        exclusive_json(evidence / 'idle-policy.json', lab.guest_preflight(run_dir, apply=False, stage='snapshot-check'))
-        platform = json.loads(lab.ssh(run_dir, "/usr/bin/python3 - <<'PLATFORM'\nimport json\nfrom pathlib import Path\nfrom PyQt6.QtCore import QT_VERSION_STR\nd=dict(line.split('=',1) for line in Path('/etc/os-release').read_text().splitlines() if '=' in line)\nd={k:v.strip(chr(34)) for k,v in d.items()}\nprint(json.dumps(dict(id=d.get('ID'),versionId=d.get('VERSION_ID'),ubuntuCodename=d.get('UBUNTU_CODENAME'),qtVersion=QT_VERSION_STR)))\nPLATFORM\n"))
-        validate_guest_platform(platform, target)
-        exclusive_json(evidence / 'platform.json', {**platform, 'packageTarget': target})
-        if package:
-            exclusive_json(evidence / 'package-artifact.json', {**package, 'packageTarget': target})
-            exclusive_json(evidence / 'install.json', lab.install(run_dir, deb=args.deb))
-            socket_script = "python3 - <<'SOCKET'\nimport os,json\nfrom pathlib import Path\np=str(Path(os.environ['XDG_RUNTIME_DIR']).resolve()/'putgd/session.sock')\nn=len(p.encode('utf-8'))\nprint(json.dumps(dict(socket=p,utf8Bytes=n,limit=107,ok=n<=107)))\nassert n<=107\nSOCKET\n"
-            exclusive_json(evidence / 'app-socket-preflight.json', json.loads(lab.guest_session(run_dir, socket_script)))
-            started = lab.start(run_dir, timeout=60)
-            exclusive_json(evidence / 'start.json', started)
-            observed = json.loads(lab.guest_session(run_dir, 'putgd-cli --version-json\n'))
-            if observed.get('version') != package['buildInfo']['version'] or observed.get('gitCommit') != package['buildInfo']['gitCommit']:
-                raise ValueError('installed version does not match the package build')
-            exclusive_json(evidence / 'installed-version.json', observed)
-            exclusive_json(evidence / 'show.json', lab.cli(run_dir, 'ui.show', {'view': 'settings'}))
-            time.sleep(3)
-            exclusive_json(evidence / 'view-state.json', lab.cli(run_dir, 'ui.viewState'))
-            if args.profile == 'cinnamon-x11':
-                exclusive_json(evidence / 'session-policy-after-start.json', json.loads(lab.ssh(run_dir, cinnamon_policy_script(False))))
-            # The new golden must not autostart a private smoke profile on its next boot.
-            with lab.QMP(run_dir / 'qmp.sock') as qmp:
-                qmp.execute('screendump', {'filename': str(evidence / 'app-started.ppm')})
-            lab.cli(run_dir, 'ui.quit')
-            deadline = time.monotonic() + 15
-            while lab.ssh(run_dir, f"if test -d /proc/{started['resident']['pid']}; then echo running; else echo stopped; fi\n").strip() != 'stopped':
-                if time.monotonic() >= deadline:
-                    raise TimeoutError('installed app did not finish its graceful shutdown')
-                time.sleep(.25)
-
-        with lab.QMP(run_dir / 'qmp.sock') as qmp:
-            qmp.execute('screendump', {'filename': str(evidence / 'desktop-after.ppm')})
-        lab.ssh(run_dir, 'sync\n')
-        if args.install:
-            # Do not persist a disposable run's authorized key in the new golden.
-            key = (run_dir / 'identity.pub').read_text().strip().split()[1]
-            lab.ssh(run_dir, "sed -i '/" + key.replace('/', r'\/') + "/d' ~/.ssh/authorized_keys\nsync\n")
-    finally:
-        if launched or (run_dir / 'state.json').exists():
-            (evidence / 'reset.json').write_text(run(['python3', controller / 'tools/lab/lab.py',
-                                                     'reset', '--run', run_dir]))
-    if args.install:
-        result = seal(args.source, run_dir / 'disk.qcow2', args.destination, args.source_sha256,
-                      args.commit, args.name, ci_packages(checkout), target, args.compress_golden)
-        exclusive_json(evidence / 'golden.json', result)
-    state = json.loads((run_dir / 'state.json').read_text())
-    completion = {'run': str(run_dir), 'runId': state['id'], 'completed': True, 'outcome': 'passed'}
-    exclusive_json(evidence / 'completion.json', completion)
-    exclusive_json(evidence / 'cleanup-evidence.json', {
-        'schemaVersion': 1, 'kind': 'vm-overlay-cleanup-evidence', **completion,
-        'files': {p.name: digest(p) for p in evidence.iterdir() if p.is_file()}})
-    cleanup_args = ['python3', controller / 'tools/lab/lab.py', 'cleanup', '--run', run_dir,
-                    '--images-root', args.source.parent.parent, '--evidence-manifest', evidence / 'cleanup-evidence.json']
-    if args.test_held_overlay:
-        holder = subprocess.Popen([sys.executable, '-c',
-            'import os,sys,time,json; f=open(sys.argv[1],"rb"); s=os.fstat(f.fileno()); print(json.dumps(dict(device=s.st_dev,inode=s.st_ino,fd=f.fileno())),flush=True); time.sleep(60)',
-            str(run_dir / 'disk.qcow2')], stdout=subprocess.PIPE, text=True)
-        try:
-            held_identity = json.loads(holder.stdout.readline())
-            actual = (run_dir / 'disk.qcow2').stat()
-            if held_identity.get('device') != actual.st_dev or held_identity.get('inode') != actual.st_ino:
-                raise RuntimeError('held-overlay witness did not open the exact overlay')
-            refused = subprocess.run([str(a) for a in cleanup_args], text=True, capture_output=True, timeout=90)
-            report = {'holderPid': holder.pid, 'heldIdentity': held_identity, 'exitCode': refused.returncode, 'stdout': refused.stdout,
-                      'stderr': refused.stderr, 'overlayStillExists': (run_dir / 'disk.qcow2').exists()}
-            exclusive_json(evidence / 'held-overlay-refusal.json', report)
-            error = json.loads(refused.stdout).get('error', '')
-            if refused.returncode == 0 or not report['overlayStillExists'] or not any(message in error for message in
-                    ('still has the overlay open', 'Privileged host process inventory blocked or incomplete',
-                     'Privileged host process inventory found a process using the overlay')):
-                raise ValueError('guard did not explicitly refuse the still-held overlay')
-        finally:
-            if holder.poll() is None:
-                holder.terminate()
-            holder.wait(timeout=15)
-            holder.stdout.close()
-        final_manifest = evidence / 'cleanup-evidence-final.json'
-        exclusive_json(final_manifest, {'schemaVersion': 1, 'kind': 'vm-overlay-cleanup-evidence', **completion,
-            'files': {p.name: digest(p) for p in evidence.iterdir() if p.is_file()}})
-        cleanup_args[-1] = final_manifest
-    (evidence / 'cleanup-preview.json').write_text(run([*cleanup_args, '--dry-run']))
-    (evidence / 'cleanup.json').write_text(run(cleanup_args))
-    return {'run': str(run_dir), 'evidence': str(evidence), 'placement': 'boat', 'ok': True}
-
-
-
-def host_package(args):
-    """Install and start the matching package on an owned Ubuntu 24.04 Boat head."""
-    release = dict(line.split('=', 1) for line in Path('/etc/os-release').read_text().splitlines() if '=' in line)
-    if release.get('ID', '').strip('"') != 'ubuntu' or release.get('VERSION_ID', '').strip('"') != '24.04':
-        raise ValueError('host smoke requires the Ubuntu 24.04 Boat host')
-    package = deb_identity(args.deb)
-    validate_package(package, 'ubuntu24.04', args.commit)
-    output = args.evidence.absolute()
-    output.mkdir(mode=0o700, parents=True, exist_ok=False)
-    exclusive_json(output / 'package.json', package)
-    with (output / 'install.log').open('w') as log:
-        subprocess.run(['sudo', '-n', 'env', 'DEBIAN_FRONTEND=noninteractive', 'NEEDRESTART_MODE=l',
-                        'apt-get', 'install', '--reinstall', '-y', str(args.deb.resolve())],
-                       stdout=log, stderr=subprocess.STDOUT, check=True, timeout=900)
-    sys.path.insert(0, str(args.checkout.resolve() / 'tools/lab'))
-    from rfb import RFB
-    app, vnc = None, None
-    with tempfile.TemporaryDirectory(prefix='pgh-', dir='/tmp') as temporary:
-        runtime = Path(temporary)
-        env = dict(os.environ, DISPLAY=args.display, XAUTHORITY='/home/user/.Xauthority', QT_QPA_PLATFORM='xcb')
-        for name in ('CONFIG', 'DATA', 'STATE', 'CACHE', 'RUNTIME'):
-            directory = runtime / name.lower()
-            directory.mkdir(mode=0o700)
-            env['XDG_' + name + ('_DIR' if name == 'RUNTIME' else '_HOME')] = str(directory)
-        socket_check = run(['python3', args.checkout / 'tools/diagnostics/check_socket_paths.py',
-                            '--socket', runtime / 'runtime/putgd/session.sock'])
-        (output / 'socket-preflight.json').write_text(socket_check)
-        try:
-            with (output / 'vnc.log').open('w') as vnc_log, (output / 'app.log').open('w') as app_log:
-                vnc = subprocess.Popen(['x11vnc', '-display', args.display, '-auth', '/home/user/.Xauthority',
-                                        '-localhost', '-nopw', '-rfbport', str(args.vnc_port), '-forever', '-shared'],
-                                       stdout=vnc_log, stderr=subprocess.STDOUT)
-                app = subprocess.Popen(['/usr/bin/putgd-launcher', '--background'], env=env,
-                                       stdout=app_log, stderr=subprocess.STDOUT)
-                exclusive_json(output / 'owned-processes.json', {'appPid': app.pid, 'vncPid': vnc.pid})
-                deadline = time.monotonic() + 60
-                while True:
-                    if app.poll() is not None:
-                        raise RuntimeError('installed app exited before CLI readiness')
-                    result = subprocess.run(['/usr/bin/putgd-cli', 'capabilities'], env=env,
-                                            capture_output=True, text=True, timeout=10)
-                    if result.returncode == 0:
-                        capabilities = json.loads(result.stdout)
-                        if capabilities.get('ok'):
-                            break
-                    if time.monotonic() >= deadline:
-                        raise TimeoutError('installed app did not answer capabilities')
-                    time.sleep(.5)
-                version = json.loads(subprocess.check_output(['/usr/bin/putgd-cli', '--version-json'], env=env, text=True, timeout=30))
-                if version != package['buildInfo']:
-                    raise ValueError('installed version does not match the build')
-                exclusive_json(output / 'installed-version.json', version)
-                exclusive_json(output / 'capabilities.json', capabilities)
-                shown = json.loads(subprocess.check_output(['/usr/bin/putgd-cli', 'ui.show', json.dumps({'view': 'settings'})], env=env, text=True, timeout=30))
-                if shown.get('ok') is not True:
-                    raise ValueError('installed app did not open its Settings window')
-                exclusive_json(output / 'show.json', shown)
-                # Give the wall its normal three-second discovery interval.
-                time.sleep(3)
-                client = RFB(args.vnc_port)
-                try:
-                    client.screenshot(output / 'app-started.png')
-                finally:
-                    client.close()
-                subprocess.run(['/usr/bin/putgd-cli', 'ui.quit'], env=env, check=True,
-                               stdout=subprocess.DEVNULL, timeout=15)
-                app.wait(timeout=15)
-                exclusive_json(output / 'result.json', {'ok': True, 'placement': 'boat',
-                    'packageTarget': 'ubuntu24.04', 'packageSha256': package['sha256'], 'version': version})
-        except BaseException as error:
-            exclusive_json(output / 'failure.json', {'ok': False, 'errorType': type(error).__name__, 'detail': str(error)[:2000]})
-            try:
-                client = RFB(args.vnc_port)
-                try:
-                    client.screenshot(output / 'failure.png')
-                finally:
-                    client.close()
-            except (OSError, RuntimeError):
-                pass
-            raise
-        finally:
-            for process in (app, vnc):
-                if process is not None and process.poll() is None:
-                    process.terminate()
-                    process.wait(timeout=15)
-    return {'ok': True, 'evidence': str(output)}
-
-
-
 def prepare_scratch():
     if run(['stat', '-f', '-c', '%T:%t', '/dev/shm']).strip() != 'tmpfs:1021994':
         raise ValueError('/dev/shm is not a supported tmpfs scratch')
@@ -765,8 +445,6 @@ def parser():
     host.add_argument('--commit', type=sha, required=True)
     host.add_argument('--jobs', type=jobs, default=4)
     host.add_argument('--prepare', action='store_true', help='install/provision; omit on verification forks')
-    probe = sub.add_parser('probe-script', help='emit guest installation or read-only check script')
-    probe.add_argument('--install', action='store_true')
     seal_p = sub.add_parser('seal', help='flatten a STOPPED fresh provisioning overlay; never boot a golden')
     for flag in ('source', 'overlay', 'destination', 'checkout'):
         seal_p.add_argument('--' + flag, type=Path, required=True)
@@ -775,23 +453,6 @@ def parser():
     seal_p.add_argument('--name', type=snapshot_name, required=True)
     seal_p.add_argument('--package-target', choices=('ubuntu24.04', 'ubuntu26.04'))
     seal_p.add_argument('--compress', action='store_true')
-    guest_p = sub.add_parser('guest', help='launch a fresh overlay, install/check probes, stop and retire it')
-    for flag in ('checkout', 'source', 'bootstrap-key', 'known-hosts', 'evidence'):
-        guest_p.add_argument('--' + flag, type=Path, required=True)
-    guest_p.add_argument('--profile', choices=('cinnamon-x11', 'gnome-wayland'), required=True)
-    guest_p.add_argument('--run-name', type=run_name, required=True)
-    guest_p.add_argument('--commit', type=sha, required=True)
-    guest_p.add_argument('--source-sha256', type=lambda x: sha(x, 64), required=True)
-    guest_p.add_argument('--install', action='store_true')
-    guest_p.add_argument('--name', type=snapshot_name)
-    guest_p.add_argument('--destination', type=Path)
-    guest_p.add_argument('--package-target', choices=('ubuntu24.04', 'ubuntu26.04'))
-    guest_p.add_argument('--deb', type=Path)
-    guest_p.add_argument('--package-commit', type=sha)
-    guest_p.add_argument('--controller-checkout', type=Path)
-    guest_p.add_argument('--controller-commit', type=sha)
-    guest_p.add_argument('--test-held-overlay', action='store_true')
-    guest_p.add_argument('--compress-golden', action='store_true')
     manifest_p = sub.add_parser('manifest', help='bind built identity, package versions and golden chain')
     for flag in ('checkout', 'golden', 'source', 'output'):
         manifest_p.add_argument('--' + flag, type=Path, required=True)
@@ -802,12 +463,6 @@ def parser():
     manifest_p.add_argument('--controller-commit', type=sha)
     manifest_p.add_argument('--source-sha256', type=lambda x: sha(x, 64), required=True)
     save = sub.add_parser('publish', help='save only a new name and retain its API receipt')
-    host_smoke = sub.add_parser('host-package', help='install/start a matching DEB on an owned Boat Ubuntu 24.04 head')
-    for flag in ('checkout', 'deb', 'evidence'):
-        host_smoke.add_argument('--' + flag, type=Path, required=True)
-    host_smoke.add_argument('--commit', type=sha, required=True)
-    host_smoke.add_argument('--display', default=':0')
-    host_smoke.add_argument('--vnc-port', type=tcp_port, default=5901)
     receipt = sub.add_parser('receipt', help='read back an existing owned snapshot without saving again')
     for command in (save, receipt):
         command.add_argument('--worker', required=True)
@@ -828,19 +483,11 @@ def main():
             raise SystemExit(1)
     elif a.command == 'host-script':
         print(host_script(a.checkout, a.commit, a.jobs, a.prepare), end='')
-    elif a.command == 'probe-script':
-        print(probe_script(a.install), end='')
     elif a.command == 'seal':
         print(json.dumps(seal(a.source, a.overlay, a.destination, a.source_sha256,
                               a.commit, a.name, ci_packages(a.checkout), a.package_target, a.compress), indent=2))
-    elif a.command == 'guest':
-        if a.install and (not a.destination or not a.name):
-            raise ValueError('--install requires --destination and --name')
-        print(json.dumps(guest(a), indent=2))
     elif a.command == 'manifest':
         print(json.dumps(build_manifest(a.checkout, a.name, a.golden, a.source, a.source_sha256, a.output, a.package_target, a.deb, a.controller_checkout, a.controller_commit), indent=2))
-    elif a.command == 'host-package':
-        print(json.dumps(host_package(a), indent=2))
     elif a.command in ('publish', 'receipt'):
         function = publish if a.command == 'publish' else publication_receipt
         print(json.dumps(function(a.worker, a.name, a.manifest, a.output), indent=2))

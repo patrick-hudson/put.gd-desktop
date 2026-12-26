@@ -48,6 +48,9 @@ def titles():
 
 def plain(rows):
     """(what goes into the file, the names of the checks that are left out because their row looks private)"""
+    rows = list(rows)
+    if any(map(automated.private_result, rows)):
+        return [], []
     named, claims, required, passes, failures, tries = titles(), automated.claims(), proven.required(), {}, [], {}
     place = lambda row: (row.get('key'), *(row.get(f) for f in proven.SUBJECT))
     for row in sorted(rows, key=lambda row: row['at']):
@@ -83,7 +86,8 @@ def main(argv=None):
     parser.add_argument('runs', nargs='+', type=Path)
     parser.add_argument('--output', required=True, type=Path)
     args = parser.parse_args(argv)
-    found, private = plain([row for folder in sorted({run.resolve() for run in args.runs}) for row in results.rows(folder, None)])
+    folders = {run.resolve() for run in args.runs if not automated.private_path(run)}
+    found, private = plain(row for folder in sorted(folders) for row in results.rows(folder, None))
     if not found:
         print('nothing to publish' + ('; left out as private: ' + ', '.join(private) if private else ''))
         return 1

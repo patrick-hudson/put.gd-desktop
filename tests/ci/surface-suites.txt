@@ -13,11 +13,13 @@ tests/desktop/test_surface_display_scale.py
 tests/desktop/test_surface_driver.py
 tests/desktop/test_surface_driver_desktop.py
 tests/desktop/test_surface_driver_geometry.py
+tests/desktop/test_surface_editor_input.py
 tests/desktop/test_surface_fixtures.py
 tests/desktop/test_surface_hardening.py
 tests/desktop/test_surface_hidden_data.py
 tests/desktop/test_surface_hotkeys.py
 tests/desktop/test_surface_in_turn.py
+tests/desktop/test_surface_inflight.py
 tests/desktop/test_surface_input_guards.py
 tests/desktop/test_surface_keyboard_layout.py
 tests/desktop/test_surface_keyring_notice.py

@@ -1,0 +1,172 @@
+{
+  "schemaVersion": 1,
+  "sha256": {
+    "gate.py": "25b6bd60596003d7e1b2b2e5af76bc373e39db26f1a06579505f8c1630dcfd2b",
+    "redact.py": "a6009f9cdd1fc13f22254fb5f1395bd389767726f9fc5df2aba92455a91822d4",
+    "secret-states.json": "4023a95a6f6c0daee8d48c59e1748e077a813b2e8a58b7b57737816b95d962fe"
+  },
+  "pattern": "(?:password|secret(?!_scan)|token|authorization|^(?:session(?:[._-]?(?:id|uid|data))?|proton[._-]?session|x-pm-(?:uid|session))$|private.?key|access.?key|url$|link$)",
+  "flags": 34,
+  "excludedClasses": ["QPushButton", "QToolButton", "QCheckBox", "QRadioButton"],
+  "states": {
+    "01-history-list": [
+      "historyLink"
+    ],
+    "01a-history-preview-focus": [
+      "historyLink"
+    ],
+    "01b-history-left-window-buttons": [
+      "historyLink"
+    ],
+    "04-destinations-s3": [
+      "credentialAccessKey"
+    ],
+    "09-stored-credential-hint": [
+      "credentialAccessKey",
+      "credentialSecretKey",
+      "credentialSessionToken"
+    ],
+    "10-history-compact": [
+      "historyLink"
+    ],
+    "10a-history-compact-preview-focus": [
+      "historyLink"
+    ],
+    "18-destination-credentials-compact": [
+      "credentialAccessKey",
+      "credentialSecretKey",
+      "credentialSessionToken"
+    ],
+    "30l-editor-copy-text": [
+      "editorCodeLink"
+    ],
+    "46-history-maintenance-compact": [
+      "historyLink"
+    ],
+    "48-history-deletion-recovery": [
+      "historyLink"
+    ],
+    "52-history-long-inspector": [
+      "historyLink"
+    ],
+    "54-history-local-copy-guidance": [
+      "historyLink"
+    ],
+    "55-history-gallery-details": [
+      "historyLink"
+    ],
+    "60-credential-storage-replacement": [
+      "credentialAccessKey",
+      "credentialSecretKey",
+      "credentialSessionToken"
+    ],
+    "60-history-previous-link-details": [
+      "historyPreviousLink"
+    ],
+    "61-credential-store-pending": [
+      "credentialAccessKey",
+      "credentialSecretKey",
+      "credentialSessionToken"
+    ],
+    "61-history-browser-failure": [
+      "historyLink"
+    ],
+    "64-credential-store-conflict": [
+      "credentialAccessKey",
+      "credentialSecretKey",
+      "credentialSessionToken"
+    ],
+    "67-history-gallery-compact-details": [
+      "historyLink"
+    ],
+    "69-history-saved-copy": [
+      "historyLink"
+    ],
+    "69a-history-saving-copy": [
+      "historyLink"
+    ],
+    "69b-history-dismissed-copy": [
+      "historyLink"
+    ],
+    "70-history-taller-details": [
+      "historyLink"
+    ],
+    "71-history-thumbnail-details": [
+      "historyLink"
+    ],
+    "80-command-band-1320": [
+      "historyLink"
+    ],
+    "80a-command-band-1440": [
+      "historyLink"
+    ],
+    "80b-command-band-album-badge": [
+      "historyLink"
+    ],
+    "80c-command-band-album-typed": [
+      "historyLink"
+    ],
+    "81-command-band-1060": [
+      "historyLink"
+    ],
+    "85-command-band-delay-set": [
+      "historyLink"
+    ],
+    "history-many-active": [
+      "historyLink"
+    ],
+    "history-missing-copy-present": [
+      "historyLink"
+    ],
+    "history-page-unavailable": [
+      "historyLink"
+    ],
+    "s3-presigned-links": [
+      "credentialAccessKey",
+      "credentialSecretKey",
+      "credentialSessionToken"
+    ],
+    "settings-add-credentials-focus": [
+      "credentialAccessKey",
+      "credentialSecretKey"
+    ],
+    "settings-catbox-userhash": [
+      "catboxUserhash"
+    ],
+    "settings-nextcloud-app-password": [
+      "credentialAccessKey",
+      "credentialSecretKey"
+    ],
+    "settings-proton-steppers-1060": [
+      "protonSharePassword"
+    ],
+    "settings-sftp-sign-in": [
+      "sftpPassphrase",
+      "sftpPassword"
+    ],
+    "settings-uploader-credentials": [
+      "uploaderDeletionUrl",
+      "uploaderThumbnailUrl"
+    ],
+    "settings-uploader-imported": [
+      "uploaderHeaderValue0",
+      "uploaderUrl"
+    ],
+    "settings-uploader-new": [
+      "uploaderUrl"
+    ],
+    "settings-uploader-response": [
+      "uploaderDeletionUrl",
+      "uploaderResponseUrl",
+      "uploaderThumbnailUrl"
+    ],
+    "settings-uploader-stored": [
+      "uploaderHeaderValue0",
+      "uploaderUrl"
+    ],
+    "settings-webdav": [
+      "credentialAccessKey",
+      "credentialSecretKey"
+    ]
+  }
+}

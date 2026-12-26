@@ -349,7 +349,7 @@ def hold(held, kept=None, dry_run=False):
 
 
 def read(files):
-    return [row for path in files for row in json.loads(Path(path).read_text(encoding='utf-8'))['checks']]
+    return [row for path in files for row in automated.results_document(automated.public_bytes(Path(path)))['checks']]
 
 
 def sign(args, refuse):
@@ -363,7 +363,10 @@ def sign(args, refuse):
     if not args.tried.startswith('nothing found:'):
         refuse('--tried begins with "nothing found:"; a check in which something was found gets no agreement')
     for folder in map(Path, args.files):
-        for done in json.loads((folder / 'results.json').read_text(encoding='utf-8'))['results'] if folder.name == passes[0]['run'] else ():
+        # A private sibling with the same folder name cannot supply a picture.
+        if folder.name != passes[0]['run'] or not any(results.rows(folder, None)):
+            continue
+        for done in results.read_summary(folder / 'results.json')['results']:
             if (done['recipe'], done['at']) == (args.recipe, passes[0]['at']) and (out := results.evidence(folder, done)):
                 for _, _, picture in args.test:
                     if why := picture != '-' and proof.signed_file(out, proof.frames_of(out), picture)[1]:

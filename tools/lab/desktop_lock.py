@@ -8,14 +8,12 @@ session family. The builder's clock decides expiry and staleness. The rules are
 in docs/lab/remote-builders.md, "Sharing the lab between concurrent sessions".
 
 `--resource proton` locks the builder's put.gd Proton session instead: one user
-at a time (the lab profile's app, a VM borrowing it through
-tools/lab/proton_lab.py lend, or a refresh), because every refresh rotates its
+at a time (the lab profile's app or a refresh), because every refresh rotates its
 token. It is independent of the desktop lock and has no cleanup inventory.
 
 A GNOME builder's desktop is locked only while its tray host is serving: the
 AppIndicator extension enabled and active, and a StatusNotifierWatcher with a
-registered host on the desktop session bus (tools/lab/gnome_tray_host.py, the
-check the nightly's Fedora GNOME guest runs). A test of the no-tray path on
+registered host on the desktop session bus (tools/lab/gnome_tray_host.py). A test of the no-tray path on
 purpose passes `--no-tray-host REASON`, which the lock's purpose records.
 
 `--resource quiet` is the builder's quiet lease: "don't load this host's CPU".

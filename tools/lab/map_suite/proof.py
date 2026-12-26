@@ -196,7 +196,7 @@ def for_row(out, red, kept, signed=(), named=None):
             Path(kept).mkdir(parents=True, exist_ok=True)
             place = Path(kept) / (digest + path.suffix)
             if place.exists():
-                os.utime(place)         # round.py deletes old ones
+                os.utime(place)
             else:
                 shutil.copyfile(path, str(place) + '.part')
                 os.replace(str(place) + '.part', place)

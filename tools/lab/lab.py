@@ -196,35 +196,9 @@ class QMP:
         self.close()
 
 
-# Host OVMF locations, searched in order. Both pflash files of a pair must come
-# from the same package build, so a pair is accepted only when both exist.
-UEFI_FIRMWARE = (
-    {'code': '/etc/ovmf/OVMF_CODE.fd', 'vars': '/etc/ovmf/OVMF_VARS.fd', 'format': 'raw'},  # NixOS
-    {'code': '/usr/share/edk2/ovmf/OVMF_CODE_4M.qcow2', 'vars': '/usr/share/edk2/ovmf/OVMF_VARS_4M.qcow2',
-     'format': 'qcow2'},  # Fedora edk2-ovmf
-    {'code': '/usr/share/OVMF/OVMF_CODE_4M.fd', 'vars': '/usr/share/OVMF/OVMF_VARS_4M.fd',
-     'format': 'raw'},  # Debian/Ubuntu ovmf
-)
-
-
-def uefi_firmware(profile):
-    """Resolve the host OVMF pair for a `firmware: uefi` profile; None for BIOS profiles."""
-    kind = profile.get('firmware', 'bios')
-    if kind == 'bios':
-        return None
-    if kind != 'uefi':
-        raise LabError('Profile firmware must be "bios" or "uefi"')
-    for candidate in UEFI_FIRMWARE:
-        if Path(candidate['code']).is_file() and Path(candidate['vars']).is_file():
-            return {'type': 'uefi', 'code': candidate['code'], 'vars_template': candidate['vars'],
-                    'format': candidate['format']}
-    raise LabError('UEFI firmware unavailable; install edk2-ovmf (Fedora) or ovmf (Debian/Ubuntu)')
-
-
 MAX_HEADS = 4
 # QEMU's virtio-gpu default scanout size; extra heads start at this size unless a layout says otherwise.
 DEFAULT_HEAD_SIZE = (1280, 800)
-MULTIHEAD_VIDEO = ('virtio-vga', 'virtio-gpu-pci')
 HEAD_GEOMETRY = re.compile(r'([0-9]{3,4})x([0-9]{3,4})([+-][0-9]{1,5})([+-][0-9]{1,5})')
 
 
@@ -252,54 +226,6 @@ def parse_layout(value):
 
 def format_layout(layout):
     return ','.join(f"{head['width']}x{head['height']}{head['x']:+d}{head['y']:+d}" for head in layout)
-
-
-def head_plan(profile, heads=None, layout=None):
-    """Resolve the head count and optional layout from launch options, then the profile."""
-    if layout is None and profile.get('head_layout') is not None:
-        layout = profile['head_layout']
-    layout = parse_layout(layout) if layout is not None else None
-    count = heads if heads is not None else len(layout) if layout else profile.get('display_heads', 1)
-    if not isinstance(count, int) or not 1 <= count <= MAX_HEADS:
-        raise LabError(f'Heads must be 1 to {MAX_HEADS}')
-    if layout is not None and len(layout) != count:
-        raise LabError('The head layout needs one entry per head')
-    if count > 1 and profile['video'] not in MULTIHEAD_VIDEO:
-        raise LabError('Multiple heads need a virtio-gpu video device (virtio-vga or virtio-gpu-pci)')
-    return count, layout
-
-
-def qemu_command(profile, run, overlay, ssh_port, vnc_display, acceleration, firmware=None, heads=1):
-    args = ['qemu-system-x86_64', '-machine', 'q35,accel=' + acceleration,
-            '-cpu', 'host' if acceleration == 'kvm' else 'max']
-    if firmware is not None:
-        # Read-only shared code image plus this run's private, writable NVRAM copy.
-        args += ['-drive', f"if=pflash,format={firmware['format']},readonly=on,file={firmware['code']}",
-                 '-drive', f"if=pflash,format={firmware.get('vars_format', firmware['format'])},file={firmware['vars']}"]
-    if profile.get('name') == 'nixos-hyprland':
-        # The immutable image contains no private host key. Only this
-        # QEMU instance can deliver its generated public key on ttyS1.
-        args += ['-serial', 'null', '-serial', 'file:'+str(run/'host-key.pub')]
-    video = profile['video'] + ',id=video0' + (f',max_outputs={heads}' if heads > 1 else '')
-    args += ['-smp', str(profile['cpus']), '-m', str(profile['memory_mib']),
-            '-device', video, '-device', 'usb-ehci', '-device', 'usb-tablet']
-    # Each extra head gets its own tablet bound to that head's console, so a VNC
-    # client on head N sends coordinates relative to head N. The unbound tablet
-    # keeps receiving QMP input that names no head.
-    for head in range(heads if heads > 1 else 0):
-        args += ['-device', f'usb-tablet,id=tablet{head},display=video0,head={head},serial=putgd-head{head}']
-    args += ['-drive', f'file={overlay},format=qcow2,if=virtio',
-            '-netdev', f'user,id=net0,hostfwd=tcp:127.0.0.1:{ssh_port}-:22',
-            '-device', 'virtio-net-pci,netdev=net0',
-            '-qmp', f'unix:{run}/qmp.sock,server=on,wait=off']
-    if heads == 1:
-        args += ['-vnc', f'127.0.0.1:{vnc_display}']
-    else:
-        # QEMU's VNC server shows one head per listener, on consecutive displays.
-        for head in range(heads):
-            args += ['-vnc', f'127.0.0.1:{vnc_display + head},id=head{head},display=video0,head={head}']
-    args += ['-display', 'none', '-daemonize', '-pidfile', str(run / 'qemu.pid')]
-    return args
 
 
 def head_ports(vnc_display, heads):
@@ -785,188 +711,10 @@ def guest_preflight(run, *, apply=False, stage='manual'):
 
 
 def acceptance_preflight(run, *, apply=False, stage='manual'):
-    # physical.py deliberately shares scenario/start logic, but its separately
-    # leased user desktop must never receive disposable-guest policy changes.
+    # Historical physical runs must never receive disposable guest policy changes.
     if state(run).get('acceleration') == 'physical':
         return {'scope': 'physical desktop policy unchanged; managed by desktop lease'}
     return guest_preflight(run, apply=apply, stage=stage)
-
-
-@lifecycle_operation
-def _launch_machine(args, profile, golden, run, golden_sha256, golden_identity, firmware=None, heads=1, layout=None):
-    current = golden.stat()
-    if (current.st_dev, current.st_ino, current.st_size, current.st_mtime_ns) != golden_identity:
-        raise LabError('Golden changed before launch')
-    run.mkdir(parents=True, mode=0o700, exist_ok=False)
-    os.chmod(run, 0o700)
-    overlay = run / 'disk.qcow2'
-    command(['qemu-img', 'create', '-f', 'qcow2', '-F', 'qcow2', '-b', golden, overlay])
-    if firmware is not None:
-        # The shared OVMF code image stays read-only; UEFI variables live in a
-        # private copy that cleanup preserves with the rest of the run's state.
-        vars_copy = run / ('vars.qcow2' if firmware['format'] == 'qcow2' else 'vars.fd')
-        shutil.copyfile(firmware['vars_template'], vars_copy)
-        os.chmod(vars_copy, 0o600)
-        firmware = {**firmware, 'vars': str(vars_copy),
-                    'code_sha256': hash_file(firmware['code']),
-                    'vars_template_sha256': hash_file(firmware['vars_template'])}
-        if getattr(args, 'snapshots', False) and firmware['format'] != 'qcow2':
-            command(['qemu-img', 'convert', '-f', firmware['format'], '-O', 'qcow2', vars_copy, run / 'vars.qcow2'])
-            vars_copy.unlink()
-            os.chmod(run / 'vars.qcow2', 0o600)
-            firmware.update(vars=str(run / 'vars.qcow2'), vars_format='qcow2')
-    command(['ssh-keygen', '-q', '-t', 'ed25519', '-N', '', '-f', run / 'identity'])
-    known_hosts = run / 'known_hosts'
-    known_hosts.write_bytes(Path(args.known_hosts).read_bytes() if args.known_hosts else b'')
-    info = {'schemaVersion': 1, 'id': str(uuid.uuid4()), 'profile': args.profile,
-            'guest_user': profile['guest_user'], 'ssh_port': args.ssh_port,
-            'vnc_display': args.vnc_display, 'acceleration': args.acceleration,
-            'golden': str(golden), 'golden_sha256': golden_sha256,
-            'bootstrap_key': str(Path(args.bootstrap_key).resolve()),
-            'known_hosts': str(known_hosts), 'overlay': str(overlay)}
-    if firmware is not None:
-        info['firmware'] = firmware
-    if heads > 1 or layout:
-        info['heads'] = head_ports(args.vnc_display, heads)
-    if layout:
-        info['head_layout'] = format_layout(layout)
-    write_json(run / 'state.json', info)
-    result = command(qemu_command(profile, run, overlay, args.ssh_port,
-                                  args.vnc_display, args.acceleration, firmware, heads), timeout=15, check=False)
-    (run / 'qemu.log').write_text(result.stderr)
-    if result.returncode:
-        raise LabError('QEMU startup failed; private qemu.log preserved')
-    info['pid'] = int((run / 'qemu.pid').read_text().strip())
-    write_json(run / 'state.json', info)
-    return info
-
-
-def launch(args):
-    # Match guarded retirement's direct-child, symlink-free layout before any
-    # bootstrap, hashing, key generation, mkdir or overlay allocation.
-    root = overlay_cleanup.ROOT / 'work/lab-runs'
-    try:
-        run = overlay_cleanup._no_symlinks(Path(args.run).absolute())
-    except overlay_cleanup.CleanupError as error:
-        raise LabError(str(error)) from error
-    if run.parent != root:
-        raise LabError(f'Run must be a direct child of canonical {root}; use --run {root}/c1. '
-                       'Keep the run name short; if needed use a checkout at a shorter real path '
-                       'and check resolved Unix socket paths against the 107-byte limit.')
-    sockets = [run / name for name in ('qmp.sock', 'vnc.sock')]
-    checked = command([sys.executable, HERE.parent / 'diagnostics/check_socket_paths.py',
-                       '--socket', *sockets], check=False)
-    if checked.returncode:
-        raise LabError('Run Unix socket paths exceed the 107-byte limit: ' + checked.stdout.strip())
-    profile = load_profile(args.profile)
-    golden = Path(args.golden).resolve()
-    if not golden.is_file():
-        raise LabError('Install and shut down a golden guest first; see docs/lab/vm-lab.md')
-    if args.acceleration == 'kvm' and not os.access('/dev/kvm', os.R_OK | os.W_OK):
-        raise LabError('KVM unavailable; request explicit --acceleration tcg for functional-only evidence')
-    # A provisioning key pinned to another forwarded port cannot authenticate
-    # this endpoint. Reject it before allocating an overlay or booting a guest.
-    endpoint = '127.0.0.1' if args.ssh_port == 22 else f'[127.0.0.1]:{args.ssh_port}'
-    if args.known_hosts:
-        pinned = command(['ssh-keygen', '-F', endpoint, '-f', args.known_hosts], check=False)
-        if pinned.returncode or not pinned.stdout.strip():
-            raise LabError(f'{endpoint} is missing from --known-hosts; see docs/lab/vm-lab.md for authenticated port remapping')
-    elif args.profile != 'nixos-hyprland' or not overlay_cleanup.nix_image(golden):
-        raise LabError('A pinned --known-hosts file is required outside the NixOS store image')
-    firmware = uefi_firmware(profile)
-    if getattr(args, 'memory_mib', None):
-        profile = dict(profile, memory_mib=args.memory_mib)
-    heads, layout = head_plan(profile, getattr(args, 'heads', None), getattr(args, 'layout', None))
-    before = golden.stat()
-    golden_identity = (before.st_dev, before.st_ino, before.st_size, before.st_mtime_ns)
-    golden_sha256 = hash_file(golden)
-    info = _launch_machine(args, profile, golden, run, golden_sha256, golden_identity, firmware, heads, layout)
-    try:
-        if heads > 1 or layout:
-            # Before the guest's driver probes, so it boots with every head connected.
-            info['head_requests'] = enable_heads(args.vnc_display, heads, layout)
-            write_json(run / 'state.json', info)
-        deadline = time.monotonic() + args.timeout
-        if not args.known_hosts:
-            pin_serial_host_key(run, endpoint, deadline, info['pid'])
-        while True:
-            require_booting_qemu(info['pid'])
-            try:
-                ssh(run, 'true\n', bootstrap=True)
-                break
-            except (LabError, subprocess.TimeoutExpired) as error:
-                if time.monotonic() >= deadline:
-                    # Keep what the guest showed and how SSH failed: a boot timeout says nothing else.
-                    with contextlib.suppress(Exception):
-                        screenshot(run, 'boot-timeout')
-                    with contextlib.suppress(Exception):
-                        write_json(run / 'boot-timeout.json', {'lastSshError': str(error)[:300]})
-                    raise LabError('Guest SSH boot timeout')
-                time.sleep(2)
-        public_key = (run / 'identity.pub').read_text().strip()
-        # Keep the run key usable when a later failed preflight stops QEMU.
-        # A guest page-cache-only append can otherwise return as a NUL-filled
-        # extent on restart. Separate it from any unterminated existing line.
-        ssh(run, 'umask 077\nmkdir -p ~/.ssh\nprintf "\\n%s\\n" ' + shlex.quote(public_key)
-            + ' >> ~/.ssh/authorized_keys\nsync ~/.ssh/authorized_keys\n', bootstrap=True)
-        with QMP(run / 'qmp.sock') as qmp:
-            features = qmp.execute('query-commands')
-            acceleration_state = qmp.execute('query-kvm')
-            write_json(run / 'qmp-features.json', {'version': qmp.version, 'commands': features, 'kvm': acceleration_state})
-        result = {'run': str(run), 'id': info['id'], 'display': f'127.0.0.1:{5900 + args.vnc_display}',
-                  'status': 'booted-not-accepted'}
-        if 'heads' in info:
-            result['heads'] = info['heads']
-        result['guestPreflight'] = guest_preflight(run, apply=True, stage='launch')
-        return result
-    except BaseException:
-        stop_failed_launch(run)
-        raise
-
-
-def require_booting_qemu(pid):
-    if not Path(f'/proc/{pid}').exists():
-        raise LabError('QEMU exited during boot; private qemu.log preserved')
-
-
-def pin_serial_host_key(run, endpoint, deadline, pid):
-    """Pin the key emitted by this run's own console before opening SSH."""
-    public = run/'host-key.pub'
-    while time.monotonic() < deadline:
-        require_booting_qemu(pid)
-        if public.exists():
-            # OVMF mirrors its boot menu to both UARTs, ending with an
-            # ANSI cursor move and no newline. Ignore it before the key.
-            with public.open('rb') as stream:
-                data = stream.read(65537)
-            if len(data) > 65536:
-                raise LabError('Excessive console host key output')
-            _, marker, rest = data.partition(b'ssh-ed25519 ')
-            if marker and b'\n' in rest:
-                line = marker + rest
-                match = re.fullmatch(rb'(ssh-ed25519 [A-Za-z0-9+/]{68})(?: [^\r\n]*)?\r?\n', line)
-                if not match:
-                    raise LabError('Invalid console host key')
-                known = run/'known_hosts'
-                known.write_text(endpoint+' '+match[1].decode('ascii')+'\n')
-                command(['ssh-keygen', '-l', '-f', known])
-                return
-        time.sleep(1)
-    raise LabError('Guest did not supply its SSH host key on the private console')
-
-
-def stop_failed_launch(run):
-    # Flush first-boot writes before QMP quit. A broken connection or inability
-    # to save the receipt must still stop the owned guest.
-    try:
-        shutdown = {'guestSync': 'completed'}
-        try:
-            ssh(run, 'sync\n', timeout=10, bootstrap=True)
-        except (LabError, OSError, subprocess.TimeoutExpired) as error:
-            shutdown = {'guestSync': 'failed', 'error': str(error)}
-        write_json(Path(run) / 'failure-shutdown.json', shutdown)
-    finally:
-        reset(run)
 
 
 def hash_file(path):
@@ -2146,7 +1894,7 @@ def staging_failure_guidance(run, token, error):
 
 def install_package(run, deb, install_timeout=None, install_recovery_timeout=None):
     if Path(deb).suffix.lower() != '.deb':
-        raise LabError('Guest apt installation requires a .deb package; RPM/dnf installation uses physical.py')
+        raise LabError('Guest apt installation requires a .deb package')
     profile = load_profile(state(run)['profile'])
     timeout = install_timeout if install_timeout is not None else profile.get('install_timeout', 900)
     recovery = (install_recovery_timeout if install_recovery_timeout is not None
@@ -2423,18 +2171,6 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     sub = parser.add_subparsers(dest='action', required=True)
     sub.add_parser('profiles')
-    launch_parser = sub.add_parser('launch')
-    for name in ('profile', 'golden', 'run', 'bootstrap-key'):
-        launch_parser.add_argument('--' + name, required=True)
-    launch_parser.add_argument('--known-hosts', help='Pinned guest keys (NixOS store images use their private console)')
-    launch_parser.add_argument('--ssh-port', type=int, default=22220)
-    launch_parser.add_argument('--vnc-display', type=int, default=20)
-    launch_parser.add_argument('--acceleration', choices=['kvm', 'tcg'], default='kvm')
-    launch_parser.add_argument('--timeout', type=int, default=180)
-    launch_parser.add_argument('--memory-mib', type=int, help="The guest's memory; overrides the profile")
-    launch_parser.add_argument('--snapshots', action='store_true', help='Keep UEFI variables in a file that QEMU can snapshot (savevm)')
-    launch_parser.add_argument('--heads', type=int, help=f'Virtual monitors (1-{MAX_HEADS}); overrides the profile')
-    launch_parser.add_argument('--layout', help='Per-head WxH+X+Y list in head order, e.g. 2560x1440+0+0,1920x1080-1920+0')
     for name in ('recover-staging', 'reset', 'cleanup', 'collect', 'screenshot', 'key', 'input', 'install', 'start', 'run', 'cli', 'layout', 'preflight'):
         child = sub.add_parser(name)
         child.add_argument('--run', required=True)
@@ -2489,8 +2225,6 @@ def main():
             raise LabError('GTK client is currently scoped to clipboard interoperability scenarios')
         if args.action == 'profiles':
             value = [read_json(path) for path in sorted((HERE / 'profiles').glob('*.yaml'))]
-        elif args.action == 'launch':
-            value = launch(args)
         elif args.action == 'reset':
             value = reset(args.run)
         elif args.action == 'cleanup':

@@ -3,8 +3,9 @@
     python3 tools/maintenance/harness.py /new/checkout [--local /existing/repository]
     PUTGD_MAP_HARNESS=/new/checkout python3 tools/lab/surface_map/surface_map.py check
 
-Only checkout fetches. With no PUTGD_MAP_HARNESS, offline callers still use
-the desktop driver. Never import both drivers into one Python process.
+Only checkout fetches. With no PUTGD_MAP_HARNESS, the map uses desktop
+recipes or, in archives without them, the saved map declarations.
+Never import both drivers into one Python process.
 """
 import argparse
 import functools
@@ -17,7 +18,7 @@ import subprocess
 import sys
 import time
 
-PIN = '92c69c3e431d5bdc4c3835812d98947e552c73d7'
+PIN = '6e1e98315f3f0b52550997a4f03d884b6b85382d'
 REMOTE = 'https://github.com/putgd/test-harness.git'
 
 

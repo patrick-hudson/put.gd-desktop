@@ -14,14 +14,14 @@ import tarfile
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.maintenance import harness  # noqa: E402
+from tools.ci import catalog_policy  # noqa: E402
 
 MAP = 'tools/lab/surface_map'
 MAP_INPUTS = (MAP, 'packaging/linux/putgd.svg', 'tools/maintenance/harness.py', 'tools/ci/redraw.py')
-# These tests cover desktop changes newer than the harness snapshot. Keep the
-# reader and its tests together, including the warning and evidence rules.
+# Only the reader's surface tests follow the desktop map. The lab suites,
+# including the proof fixtures, come from the verified harness checkout.
 MAP_TESTS = ('tests/desktop/test_surface_recorded_results.py',
-             'tests/desktop/test_surface_release_checks.py',
-             'tests/desktop/test_map_suite_proof.py')
+             'tests/desktop/test_surface_release_checks.py')
 CONTRACT_INPUTS = (
     *MAP_TESTS, 'tests/maintenance', 'tools/maintenance', 'conftest.py', 'pytest.ini',
     'tests/__init__.py', 'tests/performance/text/score.py', 'tools/mcp/uv.lock',
@@ -56,20 +56,24 @@ def prepare(pin, tree, *, contracts=False):
     versions = subprocess.check_output([*git, 'ls-tree', '-r', '--format=%(path)@%(objectname)',
                                         commit, '--', 'tools/lab'], cwd=ROOT)
     (tree / MAP / 'desktop-blobs.txt').write_bytes(versions)
+    (tree / '.git/desktop-commit').write_text(commit)
 
 
 def check_catalog(pin, tree, catalog):
-    # The build commit still owns live admission. Refuse a pin that would
-    # check the rendered controls against a different classifier or state.
-    for name in ('gate.py', 'redact.py', 'secret-states.json'):
-        path = Path('tools/lab/surface_driver') / name
-        if (pin / path).read_bytes() != (ROOT / path).read_bytes():
-            raise ValueError('Desktop and harness disagree on ' + name)
+    commit = catalog_policy.verify(ROOT, pin)
+    if (tree / '.git/desktop-commit').read_text() != commit:
+        raise ValueError('Catalog and map require the same desktop commit')
     env = {'PATH': os.environ['PATH'], 'PUTGD_MAP_HARNESS': str(pin)}
     subprocess.run([sys.executable, '-I', '-B', '-S', tree / MAP / 'surface_map.py',
                     'check', '--catalog', catalog], env=env, check=True)
-    subprocess.run([sys.executable, '-B', '-S', '-m', 'tools.lab.surface_driver.gate',
-                    'check-catalog', catalog], cwd=pin, env=env, check=True)
+    # Only the verified pin on the isolated interpreter's import path. The
+    # gate reads the app's Git objects directly without importing app code.
+    harness.verify(pin)
+    subprocess.run([sys.executable, '-I', '-B', '-S', '-c',
+                    'import os, sys; sys.path.insert(0, os.getcwd()); '
+                    'from tools.lab.surface_driver import gate; sys.exit(gate.main())',
+                    'check-build-catalog', catalog, '--repository', ROOT, '--build', commit],
+                   cwd=pin, env=env, check=True)
 
 
 if __name__ == '__main__':
