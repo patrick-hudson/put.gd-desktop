@@ -33,6 +33,7 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[2]
 sys.path.insert(0, str(ROOT))
 from tools.lab.surface_map import automated, evidence_results, link_keys, proven  # noqa: E402
+from tools.lab.surface_map.release_checks import dropped_desktops  # noqa: E402
 
 MODEL_PATH = HERE / 'model.json'
 TEMPLATE_PATH = HERE / 'surface_map.html'
@@ -72,7 +73,7 @@ def validate_model(model):
         for row in desktop.get('rows', []):
             if not row.get('host') or not row.get('placement'):
                 problems.append(desktop['id'] + ': rows need host and placement')
-    if desktops & dropped_desktops(model):
+    if desktops & {d['id'] for d in model.get('droppedDesktops', [])}:
         problems.append('desktops and droppedDesktops overlap')
     surfaces = {}
     for surface in model.get('surfaces', []):
@@ -118,10 +119,6 @@ def validate_model(model):
         problems.append('no desktops')
     if problems:
         raise ModelError('\n'.join(problems))
-
-
-def dropped_desktops(model):
-    return {d['id'] for d in model.get('droppedDesktops', [])}
 
 
 # -------------------------------------------------------------- results
@@ -364,7 +361,7 @@ def say_with(model, rows):
     def said(row):
         # The result of a check that several recipes prove together names none of them.
         recipes = [row['recipe']] if 'recipe' in row else plan['checks'].get(row.get('key'), {}).get('recipes', ())
-        return [e['with'] for e in plan['with'] if e.get('desktop') in (None, row.get('desktop'))
+        return [e['with'] for e in plan['with'] if ('desktops' not in e or row.get('desktop') in e['desktops'])
                 and any(r in e.get('recipes', ()) or e.get('surface') in surfaces.get(r, ()) for r in recipes)]
     return [{**row, 'sentence': '; '.join([*filter(None, [row.get('sentence', '').rstrip('.')]), *more])} if row['result'] == 'passed' and (more := said(row)) else row
             for row in rows]

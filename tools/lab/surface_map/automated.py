@@ -43,7 +43,7 @@ it is automated, whether a script exists, a recipe is missing, the lab lacks som
 person is needed, and why. A check that several recipes prove together lists them under
 `recipes`: it passed only when each of them passed on the same build. Interactions are listed only when the lab lacks something or a
 person is needed. `with` lists what a test needed that people have to install themselves: for one `recipe`, or for all that show an
-action of one `surface`, and for one `desktop` or all. The page says so with every pass there. Everything else on the page is worked
+action of one `surface`, and for the listed `desktops` or all. The page says so with every pass there. Everything else on the page is worked
 out from the results and the recipes.
 """
 import argparse
@@ -62,7 +62,7 @@ if __name__ == '__main__':
     sys.path.insert(0, str(HERE.parents[2]))
 from tools.lab.map_suite.api import version  # noqa: E402
 from tools.lab.surface_map import link_keys  # noqa: E402
-from tools.lab.surface_map.release_checks import ALWAYS_PRIVATE, PRIVATE  # noqa: E402
+from tools.lab.surface_map.release_checks import ALWAYS_PRIVATE, PRIVATE, dropped_desktops  # noqa: E402
 
 RESULTS = ('passed', 'failed', 'couldnt-run')
 PLACEMENTS = ('guest', 'physical', 'container')
@@ -314,8 +314,8 @@ def plan(model, rules):
     """automation.json, checked: every check has an entry, and nothing is manual without a reason."""
     document, wrong = read('automation.json'), []
     keys, known = {r['key'] for r in rules}, {i['id'] for i in model['interactions']}
-    dropped = {name for name, desktop, _ in read('release/checks.json')['desktops'].values()
-               if desktop in {d['id'] for d in model.get('droppedDesktops', [])}}
+    retired = dropped_desktops(model)
+    dropped = {name for name, desktop, _ in read('release/checks.json')['desktops'].values() if desktop in retired}
     wrong += ['no entry for check ' + k for k in sorted(keys - set(document['checks']))
               if next(r['title'] for r in rules if r['key'] == k) not in dropped]
     wrong += ['unknown check ' + k for k in sorted(set(document['checks']) - keys)]

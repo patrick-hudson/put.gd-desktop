@@ -51,9 +51,14 @@ def plain(text):
     return text if len(text) <= 120 else text[:117].rsplit(' ', 1)[0] + '…'
 
 
+def dropped_desktops(model):
+    """Former release desktops, excluding profiles that have only ever run in containers."""
+    return {d['id'] for d in model.get('droppedDesktops', []) if not d.get('containerOnly')}
+
+
 def convert(record, known, notes, model, warn=lambda text: None):
     interactions = {i['id'] for i in model['interactions']}
-    desktops = {d['id'] for d in model['desktops'] + model.get('droppedDesktops', [])}
+    desktops = {d['id'] for d in model['desktops']} | dropped_desktops(model)
     exercised, builds = {}, {}
     for note in notes.get('exercised', []):
         exercised.update({i: note['on'] for i in note['checks']})
