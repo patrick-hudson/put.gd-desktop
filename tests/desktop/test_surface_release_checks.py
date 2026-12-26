@@ -1031,13 +1031,15 @@ def test_each_scroll_check_shows_its_own_open_run_beside_a_pass(tmp_path, chrome
     chrome.open((tmp_path / 'index.html').as_uri() + '#actions')
     warning = 'Unconfirmed automated failure · Debian KDE/Wayland · DEB · A container'
     for key in checks:
-        listed, run, stable_check, detail = chrome.run("""
+        listed, run, stable_check, detail, mixed, action_only = chrome.run("""
           const key = %s, same = c => c.key === key, rows = released.filter(same), pass = automatic.find(same);
           check(rows.find(c => c.desktop === 'debian-kde-wayland' && c.package === 'deb'));
           const stable = sheet.textContent;
           check(pass);
-          return [grouped(rows), grouped([pass]), stable, sheet.textContent]""" % json.dumps(key))
-        for text in (listed, run, stable_check, detail):
+          const action = {...pass, isCheck: false, result: 'failed'};
+          return [grouped(rows), grouped([pass]), stable, sheet.textContent, grouped([action, pass]), grouped([action])]""" % json.dumps(key))
+        assert warning not in action_only
+        for text in (listed, run, stable_check, detail, mixed):
             assert text.count(warning) == 1 and 'Passed' in text, (key, text)
     assert chrome.run("""
       checkList('', 'mint-cinnamon-x11', '');

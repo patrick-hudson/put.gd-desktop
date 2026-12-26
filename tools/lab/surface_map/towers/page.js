@@ -275,7 +275,7 @@ function grouped(rows, openSingle, desktop) {
   const order = [...sets.values()].map(set => set.sort(byRank(['failed', 'passed', 'elsewhere', 'couldnt-run', 'not-run'])))
     .sort((a, b) => count(b, 'failed') - count(a, 'failed'));
   return `<p class="amount" role="status">${plural(rows.length, autoView ? 'result' : 'check')}, ${order.length} different${issues.length ? ', ' + plural(issues.length, 'GitHub issue') : ''}</p>` + order.map(set => {
-    const warnings = checkWarnings(set[0], desktop).map(line => `<small>${esc(line)}</small>`).join('');
+    const warnings = checkWarnings(set.find(c => !c.auto || c.isCheck) || set[0], desktop).map(line => `<small>${esc(line)}</small>`).join('');
     if (set.length === 1) return checkRow(set[0], warnings);
     const names = unique(set.filter(c => c.issue).map(c => `#${c.issue}${isFixed(c) ? ', fixed since' : ''}`));
     return `<details class="sentence" ${openSingle && order.length === 1 ? 'open' : ''}><summary><span><strong>${esc(set[0].title)}</strong><small>${esc([summary(set), ...names].join(' · '))}</small>${warnings}</span><span class="marks" aria-hidden="true">${set.map(c => mark(c.result)).join('')}</span></summary>${set.map(row => checkRow(row)).join('')}</details>`;
