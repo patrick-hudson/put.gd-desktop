@@ -65,6 +65,7 @@ tests/desktop/test_surface_shell_menus.py
 tests/desktop/test_surface_tier1_blockers.py
 tests/desktop/test_surface_tray_look.py
 tests/desktop/test_surface_two_monitors.py
+tests/desktop/test_surface_update_browser.py
 tests/desktop/test_surface_update_buttons.py
 tests/desktop/test_surface_upload_estimate.py
 tests/desktop/test_surface_words_on_screen.py
