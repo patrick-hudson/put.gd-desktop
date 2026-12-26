@@ -137,7 +137,8 @@ jobs:
           suite=$(mktemp -d "$RUNNER_TEMP/recipes.XXXXXX")
           git -C "$RUNNER_TEMP/test-harness" archive HEAD | tar -x -C "$suite"
           cp --parents conftest.py pytest.ini tests/__init__.py tests/performance/text/score.py \
-            src/strings/en/{editor,record}.toml \
+            tests/fixtures/tray/lane-menu.txt config/development.example.json \
+            src/strings/en/{editor,record,tray}.toml \
             src/record/ReviewWindow.cpp src/ocr/main.cpp "$suite"
           cd "$suite"
           python3 -B -m pytest -v tests/desktop/test_surface_recipes_*.py \
