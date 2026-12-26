@@ -253,22 +253,32 @@ function matches(c, term) {
     LABELS[c.result], isFixed(c) && 'fixed since'].join(' ').toLowerCase().includes(term);
 }
 
-function checkRow(c) {
+// These are warnings about automated runs, separate from both sets of results.
+function checkWarnings(c, desktop) {
+  if (c.auto && !c.isCheck) return [];
+  return (report.checksUnexplained[c.key] || []).filter(w => !desktop || columnOf(w) === desktop).map(w => {
+    const place = [column(columnOf(w)).label, packageName(w.package), w.scale && w.scale + '%', MACHINES[w.placement]];
+    return ['Unconfirmed automated failure', ...place, w.build, time(w.at), w.issue && 'Issue #' + w.issue].filter(Boolean).join(' · ');
+  });
+}
+
+function checkRow(c, warnings = '') {
   const facts = [c.shows, c.on_desktop, packageName(c.package), MACHINES[c.placement], c.auto && `${c.build}, ${day(c.at)}`, c.issue && 'Issue #' + c.issue, isFixed(c) && 'Fixed since'];
-  return `<a class="item" href="${c.link}"><span><strong>${esc(c.title)}</strong><small>${esc(facts.filter(Boolean).join(' · '))}</small></span>${status(c.result)}<span aria-hidden="true">›</span></a>`;
+  return `<a class="item" href="${c.link}"><span><strong>${esc(c.title)}</strong><small>${esc(facts.filter(Boolean).join(' · '))}</small>${warnings}</span>${status(c.result)}<span aria-hidden="true">›</span></a>`;
 }
 
 // One line for each different check, with a mark for every place it was done. Failures first.
-function grouped(rows, openSingle) {
+function grouped(rows, openSingle, desktop) {
   if (!rows.length) return '<p class="amount" role="status">Nothing matches.</p>';
   const sets = new Map(), issues = unique(rows.filter(c => c.issue).map(c => c.issue));
   for (const c of rows) sets.set(c.key, [...(sets.get(c.key) || []), c]);
   const order = [...sets.values()].map(set => set.sort(byRank(['failed', 'passed', 'elsewhere', 'couldnt-run', 'not-run'])))
     .sort((a, b) => count(b, 'failed') - count(a, 'failed'));
   return `<p class="amount" role="status">${plural(rows.length, autoView ? 'result' : 'check')}, ${order.length} different${issues.length ? ', ' + plural(issues.length, 'GitHub issue') : ''}</p>` + order.map(set => {
-    if (set.length === 1) return checkRow(set[0]);
+    const warnings = checkWarnings(set[0], desktop).map(line => `<small>${esc(line)}</small>`).join('');
+    if (set.length === 1) return checkRow(set[0], warnings);
     const names = unique(set.filter(c => c.issue).map(c => `#${c.issue}${isFixed(c) ? ', fixed since' : ''}`));
-    return `<details class="sentence" ${openSingle && order.length === 1 ? 'open' : ''}><summary><span><strong>${esc(set[0].title)}</strong><small>${esc([summary(set), ...names].join(' · '))}</small></span><span class="marks" aria-hidden="true">${set.map(c => mark(c.result)).join('')}</span></summary>${set.map(checkRow).join('')}</details>`;
+    return `<details class="sentence" ${openSingle && order.length === 1 ? 'open' : ''}><summary><span><strong>${esc(set[0].title)}</strong><small>${esc([summary(set), ...names].join(' · '))}</small>${warnings}</span><span class="marks" aria-hidden="true">${set.map(c => mark(c.result)).join('')}</span></summary>${set.map(row => checkRow(row)).join('')}</details>`;
   }).join('');
 }
 
@@ -288,7 +298,7 @@ function checkList(area, desktop, result) {
     const term = input.value.trim().toLowerCase();
     const note = autoView && what.value === 'couldnt-run' ? '<p class="quiet">The test couldn’t start or finish, so we don’t know whether put.gd passed.</p>' : '';
     $('#matches').innerHTML = note + grouped(checks.filter(c => (!area || c.area === area) && (!where.value || columnOf(c) === where.value) &&
-      (!what.value || c.result === what.value) && matches(c, term)), true);
+      (!what.value || c.result === what.value) && matches(c, term)), true, where.value);
   }
   input.value = history.state?.term || '';
   input.oninput = () => { keepTerm(input.value); draw(); };
@@ -359,8 +369,9 @@ function check(c) {
     c.result === 'not-run' && '<p class="quiet">This check wasn’t run for the release, or wasn’t finished.</p>'];
   show(c.title, `<div class="checkbody"><div class="record"><div class="outcome">${status(c.result)}${c.issue ? issueLink(c.issue, undefined, 'bad') : ''}</div>${factList(facts)}${more.filter(Boolean).join('')}</div>${
     pictured ? figure(pictured) : ''}</div>${
+    checkWarnings(c).map(line => `<p class="quiet">${esc(line)}</p>`).join('')}${
     used.length ? `<h3>Actions in put.gd</h3>${used.map(i => `<a class="item sublink" href="#action/${encodeURIComponent(i.id)}"><span>${esc(i.name)}</span><span aria-hidden="true">›</span></a>`).join('')}` : ''}${
-    elsewhere.length ? `<h3>Same ${c.auto ? 'test' : 'check'} elsewhere</h3>${elsewhere.map(checkRow).join('')}` : ''}${
+    elsewhere.length ? `<h3>Same ${c.auto ? 'test' : 'check'} elsewhere</h3>${elsewhere.map(row => checkRow(row)).join('')}` : ''}${
     without.length ? `<h3>Where it doesn’t apply</h3>${desktops.map(d => [d.label, without.filter(n => n[0] === d.label)]).filter(([, n]) => n.length).map(([label, n]) => desktopRow(label, null, n)).join('')}` : ''}`,
   c.area + (c.auto ? ' · Automated result' : ' · Check ' + c.id));
   drawFigure(pictured);
